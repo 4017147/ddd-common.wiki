@@ -10,6 +10,9 @@
 Saga是什么？Saga的定义是“长时间活动的事务”(Long Lived Transaction，后文简称为LLT)。他是普林斯顿大学HECTOR GARCIA-MOLINA教授在1987年的一篇关于分布式数据库的论文中提出来的概念。
 http://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.93.7258&rep=rep1&type=pdf
 
+
+引用：https://yq.aliyun.com/articles/59799
+
 Long Lived从字面意义上不清晰，Long到底意味着多长？事务持续时间是一个小时、一天甚至一周吗？其实都不是，有时候Saga事务时长甚至只有几秒钟，时间跨度并不重要。重要的是什么？关键的是跨系统的多次“事务”，Saga往往由多个外部子事务构成，需要通过多次外部系统的消息交互，才能将整体事务从开始迁移到结束状态，这和我们原来常见的在一个数据库的短事务不一样。比如一个旅行的订单，是由机票、旅馆、租车三个子订单构成，都需要外部的确认，缺任何一个步骤，不能成行，这就是一个典型的LLT。
 
 ## ACID和BASE事务
