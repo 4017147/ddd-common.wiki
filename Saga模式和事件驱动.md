@@ -5,7 +5,7 @@
 这就尴尬了，这样的实体聚合的方法必须依赖外部模块，耦合拆不开，系统不能自洽，它的开发、测试、部署上线都是麻烦的事情。
 这个疑惑直到我了解Saga
 
-Saga是什么？
+## Saga是什么？
 
 Saga是什么？Saga的定义是“长时间活动的事务”(Long Lived Transaction，后文简称为LLT)。他是普林斯顿大学HECTOR GARCIA-MOLINA教授在1987年的一篇关于分布式数据库的论文中提出来的概念。
 http://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.93.7258&rep=rep1&type=pdf
@@ -13,3 +13,24 @@ http://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.93.7258&rep=rep1&type=p
 Long Lived从字面意义上不清晰，Long到底意味着多长？事务持续时间是一个小时、一天甚至一周吗？其实都不是，有时候Saga事务时长甚至只有几秒钟，时间跨度并不重要。重要的是什么？关键的是跨系统的多次“事务”，Saga往往由多个外部子事务构成，需要通过多次外部系统的消息交互，才能将整体事务从开始迁移到结束状态，这和我们原来常见的在一个数据库的短事务不一样。比如一个旅行的订单，是由机票、旅馆、租车三个子订单构成，都需要外部的确认，缺任何一个步骤，不能成行，这就是一个典型的LLT。
 
 ## ACID和BASE事务
+
+相对于一般事务我们习惯ACID - 要么一起成功，要么一起失败。
+但是LLT的话，直接ACID，消耗就太大了，想象一下在酒店人员确认房间信息前，我们前一个机票必须一直都处于占位锁定但不能确认出票的状态，机票供应商可不允许你这样玩。
+所以Saga采用了BASE（Basic Availability, Soft, Eventual consistency）事务的方式，来避免消耗大量资源的同步、锁定。
+举例：电商下单，需要冻结商品库存（将可销售库存-1，已销售库存+1），然后扣取用户的帐户余额 ，最终完成订单。 库存不足、帐户余额不足都将导致订单失败。这里库存和支付模块都是单独的服务，有自己的数据存储。
+
+1. 如果要实现ACID，需要依赖分布式事务2PC提交，2PC在JavaEE的JTA规范中有实现。
+![](https://ws2.sinaimg.cn/large/006tKfTcgy1fhodhslo8mj30ky0cqq4c.jpg)
+JTA控制器统一向三个服务发起prepare的请求，如果都确认，就可以同时事务提交（请注意这里订单一旦生成就已经是commited状态了）。提交过程中所有的资源是锁定等待中的，如果账务扣款慢了（比如银行接口反应慢了），资源就会一直等待锁定，直到事务超时为止，这样对系统资源的消耗是巨大的。
+2. 如果采用BASE事务
+![](http://os8wjvykw.bkt.clouddn.com/2017-07-18-BASE.jpg)
+BASE事务采用多段本地事务提交，将大事务拆为5个local transaction(T1-T5)，并为这些事务准备了冲正操作
+T1：Order服务先完成开启订单，订单状态Opened
+
+T2：Inventory服务完成锁定库存
+
+T3：Order服务变更订单状态为Prepared
+
+T4：Account服务扣款
+
+T5：Order服务变更订单状态为Committed
